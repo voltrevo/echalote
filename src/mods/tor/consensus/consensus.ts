@@ -301,7 +301,14 @@ export namespace Consensus {
       if (lines[i.x].startsWith("r ")) {
         const item: Partial<Mutable<Microdesc.Head>> = {}
 
-        const [_, nickname, identity, date, hour, hostname, orport, dirport] = lines[i.x].split(" ")
+        // Validate that the r line has exactly 8 fields
+        const rParts = lines[i.x].split(" ")
+        if (rParts.length !== 8) {
+          // Skip malformed r lines and continue to next line
+          continue
+        }
+
+        const [_, nickname, identity, date, hour, hostname, orport, dirport] = rParts
         item.nickname = nickname
         item.identity = identity
         item.date = date
@@ -365,30 +372,24 @@ export namespace Consensus {
           continue
         }
 
-        if (item.nickname == null)
-          throw new Error("Missing nickname")
-        if (item.identity == null)
-          throw new Error("Missing identity")
-        if (item.date == null)
-          throw new Error("Missing date")
-        if (item.hour == null)
-          throw new Error("Missing hour")
-        if (item.hostname == null)
-          throw new Error("Missing hostname")
-        if (item.orport == null)
-          throw new Error("Missing orport")
-        if (item.dirport == null)
-          throw new Error("Missing dirport")
-        if (item.microdesc == null)
-          throw new Error("Missing microdesc")
-        if (item.flags == null)
-          throw new Error("Missing flags")
-        if (item.version == null)
-          throw new Error("Missing version")
-        if (item.entries == null)
-          throw new Error("Missing entries")
-        if (item.bandwidth == null)
-          throw new Error("Missing bandwidth")
+        // Validate required fields, but skip incomplete entries instead of throwing fatal errors
+        if (item.nickname == null ||
+            item.identity == null ||
+            item.date == null ||
+            item.hour == null ||
+            item.hostname == null ||
+            item.orport == null ||
+            item.dirport == null ||
+            item.microdesc == null ||
+            item.flags == null) {
+          // Skip incomplete microdesc entries and continue parsing
+          continue
+        }
+
+        // Set default values for optional fields if missing
+        item.version ??= "unknown"
+        item.entries ??= {}
+        item.bandwidth ??= {}
 
         microdescs.push(item as Microdesc.Head)
         continue
