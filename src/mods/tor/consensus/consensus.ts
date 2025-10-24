@@ -93,6 +93,7 @@ export namespace Consensus {
     const authorities: Authority[] = []
     const microdescs: Microdesc.Head[] = []
     const signatures: Signature[] = []
+    const invalidMicrodescs: { index: number, reason: string, data?: string }[] = []
 
     for (const i = { x: 0 }; i.x < lines.length; i.x++) {
 
@@ -300,11 +301,17 @@ export namespace Consensus {
 
       if (lines[i.x].startsWith("r ")) {
         const item: Partial<Mutable<Microdesc.Head>> = {}
+        let microdescIndex = microdescs.length + invalidMicrodescs.length
 
         // Validate that the r line has exactly 8 fields
         const rParts = lines[i.x].split(" ")
         if (rParts.length !== 8) {
-          // Skip malformed r lines and continue to next line
+          // Track malformed r lines
+          invalidMicrodescs.push({ 
+            index: microdescIndex, 
+            reason: `malformed r line: expected 8 fields, got ${rParts.length}`,
+            data: lines[i.x].length > 100 ? lines[i.x].substring(0, 100) + "..." : lines[i.x]
+          })
           continue
         }
 
@@ -382,6 +389,26 @@ export namespace Consensus {
             item.dirport == null ||
             item.microdesc == null ||
             item.flags == null) {
+          
+          // Determine which fields are missing for better error reporting
+          const missingFields = []
+          if (item.nickname == null) missingFields.push("nickname")
+          if (item.identity == null) missingFields.push("identity")
+          if (item.date == null) missingFields.push("date")
+          if (item.hour == null) missingFields.push("hour")
+          if (item.hostname == null) missingFields.push("hostname")
+          if (item.orport == null) missingFields.push("orport")
+          if (item.dirport == null) missingFields.push("dirport")
+          if (item.microdesc == null) missingFields.push("microdesc")
+          if (item.flags == null) missingFields.push("flags")
+          
+          // Track incomplete microdesc entries
+          invalidMicrodescs.push({ 
+            index: microdescIndex, 
+            reason: `missing required fields: ${missingFields.join(", ")}`,
+            data: item.nickname ? `nickname: ${item.nickname}` : "no nickname available"
+          })
+          
           // Skip incomplete microdesc entries and continue parsing
           continue
         }
@@ -401,6 +428,25 @@ export namespace Consensus {
     consensus.authorities = authorities
     consensus.microdescs = microdescs
     consensus.signatures = signatures
+
+    // Log invalid microdescs if any were found
+    if (invalidMicrodescs.length > 0) {
+      console.error(`Consensus parsing completed: ${microdescs.length} valid microdescs, ${invalidMicrodescs.length} invalid entries`)
+      
+      // Log up to 2 examples
+      const examples = invalidMicrodescs.slice(0, 2)
+      examples.forEach((invalid, idx) => {
+        console.error(`Example ${idx + 1}: Entry ${invalid.index} - ${invalid.reason}`)
+        if (invalid.data) {
+          console.error(`  Data: ${invalid.data}`)
+        }
+      })
+      
+      if (invalidMicrodescs.length > 2) {
+        console.error(`  ... and ${invalidMicrodescs.length - 2} more invalid entries`)
+      }
+    }
+
     return consensus as Consensus
   }
 
